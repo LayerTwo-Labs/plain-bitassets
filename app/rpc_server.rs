@@ -20,7 +20,9 @@ use plain_bitassets::{
     },
     wallet::Balance,
 };
-use plain_bitassets_app_rpc_api::{RpcServer, TxInfo};
+use plain_bitassets_app_rpc_api::{
+    GetWithdrawalBundleResponse, RpcServer, TxInfo,
+};
 use tower_http::{
     cors::CorsLayer,
     request_id::{
@@ -561,6 +563,27 @@ impl RpcServer for RpcServerImpl {
         let res =
             <plain_bitassets_app_rpc_api::RpcDoc as utoipa::OpenApi>::openapi();
         Ok(res)
+    }
+
+    async fn get_withdrawal_bundle(
+        &self,
+        m6id: plain_bitassets::types::M6id,
+    ) -> RpcResult<Option<GetWithdrawalBundleResponse>> {
+        let Some((info, status)) = self
+            .app
+            .node
+            .try_get_withdrawal_bundle(&m6id)
+            .map_err(custom_err)?
+        else {
+            return Ok(None);
+        };
+        Ok(Some(GetWithdrawalBundleResponse { info, status }))
+    }
+
+    async fn list_withdrawal_bundles(
+        &self,
+    ) -> RpcResult<Vec<state::KnownWithdrawalBundle>> {
+        self.app.node.known_withdrawal_bundles().map_err(custom_err)
     }
 
     async fn pending_withdrawal_bundle(

@@ -10,7 +10,7 @@ use plain_bitassets::{
     authorization::{Dst, Signature},
     types::{
         Address, AssetId, BitAssetData, BitAssetId, BlockHash, DutchAuctionId,
-        DutchAuctionParams, EncryptionPubKey, THIS_SIDECHAIN, Txid,
+        DutchAuctionParams, EncryptionPubKey, M6id, THIS_SIDECHAIN, Txid,
         VerifyingKey,
     },
 };
@@ -165,8 +165,14 @@ pub enum Command {
     GetWalletAddresses,
     /// Get wallet UTXOs
     GetWalletUtxos,
+    /// Get withdrawal bundle by M6id
+    GetWithdrawalBundle {
+        m6id: bitcoin::Txid,
+    },
     /// Get the height of the latest failed withdrawal bundle
     LatestFailedWithdrawalBundleHeight,
+    /// List the withdrawal bundles this sidechain built, oldest first
+    ListWithdrawalBundles,
     /// List peers
     ListPeers,
     /// List all UTXOs
@@ -484,10 +490,19 @@ where
             let utxos = rpc_client.get_wallet_utxos().await?;
             serde_json::to_string_pretty(&utxos)?
         }
+        Command::GetWithdrawalBundle { m6id } => {
+            let withdrawal_bundle =
+                rpc_client.get_withdrawal_bundle(M6id(m6id)).await?;
+            serde_json::to_string_pretty(&withdrawal_bundle)?
+        }
         Command::LatestFailedWithdrawalBundleHeight => {
             let height =
                 rpc_client.latest_failed_withdrawal_bundle_height().await?;
             serde_json::to_string_pretty(&height)?
+        }
+        Command::ListWithdrawalBundles => {
+            let bundles = rpc_client.list_withdrawal_bundles().await?;
+            serde_json::to_string_pretty(&bundles)?
         }
         Command::ListPeers => {
             let peers = rpc_client.list_peers().await?;

@@ -1023,6 +1023,80 @@ mod test {
         },
     };
 
+    // only bundles this sidechain built are listed, with their creation
+    // height and latest status; a bundle the mainchain announced is not;
+    // either can be looked up by M6id
+    #[test]
+    fn known_withdrawal_bundles_lists_built_bundles_only() -> anyhow::Result<()>
+    {
+        let (_temp_dir, env, state) =
+            fresh_state("known_withdrawal_bundles_lists_built_bundles_only")?;
+        let outpoint = OutPoint::Regular {
+            txid: Txid::from([1; 32]),
+            vout: 0,
+        };
+        let bundle = {
+            let mut spend_utxos = BTreeMap::new();
+            spend_utxos.insert(
+                outpoint,
+                bitcoin_filled_output(Address::ALL_ZEROS, 1000),
+            );
+            WithdrawalBundle::new(
+                1,
+                bitcoin::Amount::ZERO,
+                spend_utxos,
+                Vec::new(),
+            )?
+        };
+        let m6id = bundle.compute_m6id();
+        let mut status = RollBack::<HeightStamped<_>>::new(
+            WithdrawalBundleStatus::Pending,
+            5,
+        );
+        status.push(WithdrawalBundleStatus::Submitted, 7).unwrap();
+        let foreign = M6id(bitcoin::Txid::from_byte_array([7; 32]));
+        let mut rwtxn = env.write_txn()?;
+        state.withdrawal_bundles.put(
+            &mut rwtxn,
+            &m6id,
+            &(WithdrawalBundleInfo::Known(bundle), status),
+        )?;
+        state.withdrawal_bundles.put(
+            &mut rwtxn,
+            &foreign,
+            &(
+                WithdrawalBundleInfo::Unknown,
+                RollBack::<HeightStamped<_>>::new(
+                    WithdrawalBundleStatus::Submitted,
+                    7,
+                ),
+            ),
+        )?;
+        let known = state.known_withdrawal_bundles(&rwtxn)?;
+        anyhow::ensure!(known.len() == 1);
+        let listed = &known[0];
+        anyhow::ensure!(listed.m6id == m6id);
+        anyhow::ensure!(listed.bundle.spend_utxos().contains_key(&outpoint));
+        anyhow::ensure!(listed.height_created == 5);
+        anyhow::ensure!(listed.status == WithdrawalBundleStatus::Submitted);
+        anyhow::ensure!(listed.status_height == 7);
+        anyhow::ensure!(matches!(
+            state.try_get_withdrawal_bundle(&rwtxn, &foreign)?,
+            Some((
+                WithdrawalBundleInfo::Unknown,
+                WithdrawalBundleStatus::Submitted
+            ))
+        ));
+        anyhow::ensure!(matches!(
+            state.try_get_withdrawal_bundle(&rwtxn, &m6id)?,
+            Some((
+                WithdrawalBundleInfo::Known(_),
+                WithdrawalBundleStatus::Submitted
+            ))
+        ));
+        Ok(())
+    }
+
     // a failed known bundle reinstates its utxos as spendable, so disconnecting
     // the failure must spend them again
     #[test]
