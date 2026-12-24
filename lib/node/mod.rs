@@ -26,9 +26,9 @@ use crate::{
         Address, AmountOverflowError, AmountUnderflowError, AssetId,
         Authorized, AuthorizedTransaction, BitAssetData, BitAssetId, Block,
         BlockHash, BmmResult, Body, DutchAuctionId, FilledOutput,
-        FilledTransaction, GetBitcoinValue, Header, InPoint, Network, OutPoint,
-        OutPointKey, Output, SpentOutput, Tip, Transaction, TxIn, Txid,
-        WithdrawalBundle,
+        FilledTransaction, GetBitcoinValue, Header, InPoint, M6id, Network,
+        OutPoint, OutPointKey, Output, SpentOutput, Tip, Transaction, TxIn,
+        Txid, WithdrawalBundle, WithdrawalBundleStatus,
         proto::{self, mainchain},
     },
     util::Watchable,
@@ -492,6 +492,27 @@ where
     ) -> Result<HashMap<OutPoint, FilledOutput>, Error> {
         let rotxn = self.env.read_txn()?;
         self.state.get_utxos(&rotxn).map_err(Error::from)
+    }
+
+    pub fn try_get_withdrawal_bundle(
+        &self,
+        m6id: &M6id,
+    ) -> Result<
+        Option<(state::WithdrawalBundleInfo, WithdrawalBundleStatus)>,
+        Error,
+    > {
+        let rotxn = self.env.read_txn()?;
+        let res = self.state.try_get_withdrawal_bundle(&rotxn, m6id)?;
+        Ok(res)
+    }
+
+    /// The withdrawal bundles this sidechain built, oldest first.
+    pub fn known_withdrawal_bundles(
+        &self,
+    ) -> Result<Vec<state::KnownWithdrawalBundle>, Error> {
+        let rotxn = self.env.read_txn()?;
+        let res = self.state.known_withdrawal_bundles(&rotxn)?;
+        Ok(res)
     }
 
     pub fn get_latest_failed_withdrawal_bundle_height(

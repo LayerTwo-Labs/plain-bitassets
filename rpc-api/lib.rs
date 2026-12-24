@@ -9,15 +9,18 @@ use l2l_openapi::open_api;
 use plain_bitassets::{
     authorization::{Dst, Signature},
     net::{Peer, PeerConnectionStatus},
-    state::{AmmPoolState, BitAssetSeqId, DutchAuctionState},
+    state::{
+        AmmPoolState, BitAssetSeqId, DutchAuctionState, KnownWithdrawalBundle,
+        WithdrawalBundleInfo,
+    },
     types::{
         Address, AssetId, Authorization, BitAssetData, BitAssetDataUpdates,
         BitAssetId, BitcoinOutputContent, Block, BlockHash, Body,
         DutchAuctionId, DutchAuctionParams, EncryptionPubKey,
-        FilledOutputContent, Header, MerkleRoot, OutPoint, Output,
+        FilledOutputContent, Header, M6id, MerkleRoot, OutPoint, Output,
         OutputContent, PointedOutput, Transaction, TxData, TxIn, Txid,
-        VerifyingKey, WithdrawalBundle, WithdrawalOutputContent,
-        schema as bitassets_schema,
+        VerifyingKey, WithdrawalBundle, WithdrawalBundleStatus,
+        WithdrawalOutputContent, schema as bitassets_schema,
     },
     wallet::Balance,
 };
@@ -33,6 +36,12 @@ pub struct TxInfo {
     pub confirmations: Option<u32>,
     pub fee_sats: u64,
     pub txin: Option<TxIn>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct GetWithdrawalBundleResponse {
+    pub info: WithdrawalBundleInfo,
+    pub status: WithdrawalBundleStatus,
 }
 
 #[open_api(ref_schemas[
@@ -324,6 +333,26 @@ pub trait Rpc {
     async fn my_utxos(
         &self,
     ) -> RpcResult<Vec<PointedOutput<FilledOutputContent>>>;
+
+    /// Get withdrawal bundle by M6id
+    #[open_api_method(output_schema(
+        PartialSchema = "schema::Optional<serde_json::Value>"
+    ))]
+    #[method(name = "get_withdrawal_bundle")]
+    async fn get_withdrawal_bundle(
+        &self,
+        #[open_api_method_arg(schema(PartialSchema = "schema::BitcoinTxid"))]
+        m6id: M6id,
+    ) -> RpcResult<Option<GetWithdrawalBundleResponse>>;
+
+    /// List the withdrawal bundles this sidechain built, oldest first
+    #[open_api_method(output_schema(
+        PartialSchema = "schema::Array<serde_json::Value>"
+    ))]
+    #[method(name = "list_withdrawal_bundles")]
+    async fn list_withdrawal_bundles(
+        &self,
+    ) -> RpcResult<Vec<KnownWithdrawalBundle>>;
 
     /// Get pending withdrawal bundle
     #[open_api_method(output_schema(ToSchema))]
